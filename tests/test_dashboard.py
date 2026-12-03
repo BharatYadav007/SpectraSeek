@@ -1,7 +1,11 @@
+import io
 from pathlib import Path
 
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
+
+from spectraseek.dataset import simulate
 
 DASHBOARD = Path(__file__).resolve().parents[1] / 'dashboard.py'
 
@@ -21,6 +25,22 @@ def test_synthetic_dashboard_and_measured_empty_states():
         assert not app.exception
         assert any(message in info.value for info in app.info)
         assert not app.metric
+
+
+def test_measured_survey_upload_reaches_evaluation(monkeypatch):
+    data = simulate(sessions=8, sites=2, targets=2).assign(source='measured')
+    csv = data.to_csv(index=False).encode('utf-8')
+    app = AppTest.from_file(str(DASHBOARD), default_timeout=60).run()
+
+    monkeypatch.setattr(st.sidebar, 'file_uploader', lambda *args, **kwargs: io.BytesIO(csv))
+    app.sidebar.radio[0].set_value('Measured survey').run()
+
+    assert not app.exception
+    assert not app.error
+    assert {metric.label: metric.value for metric in app.metric} == {
+        'Survey records': '32', 'Sites': '2', 'Targets': '2', 'Held-out sessions': '2',
+    }
+    assert any(tab.label == 'ML evaluation' for tab in app.tabs)
 
 
 @pytest.mark.parametrize('scenario', ['insufficient', 'invalid', 'supported'])

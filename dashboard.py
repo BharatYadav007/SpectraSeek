@@ -155,7 +155,8 @@ def detection_heatmap(rows, value):
 
 
 def survey_view(mode):
-    if mode == 'Synthetic':
+    expected_source = 'synthetic' if mode == 'Synthetic' else 'measured'
+    if expected_source == 'synthetic':
         file = st.sidebar.file_uploader('Synthetic survey CSV (optional)', type='csv')
     else:
         file = st.sidebar.file_uploader('Verified measured survey CSV', type='csv')
@@ -164,8 +165,8 @@ def survey_view(mode):
             return
     try:
         df = load_csv(file) if file is not None else simulate()
-        if df.source.iloc[0] != mode.lower():
-            raise ValueError(f'This view requires a {mode.lower()} survey CSV.')
+        if df.source.iloc[0] != expected_source:
+            raise ValueError(f'This view requires a {expected_source} survey CSV.')
     except (ValueError, UnicodeError) as exc:
         st.error(str(exc))
         return
