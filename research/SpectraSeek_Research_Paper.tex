@@ -182,7 +182,7 @@ The held-out results show whether better detection estimates translate into more
 The results cover synthetic coverage and measured pilot observations.
 
 \subsection{Primary synthetic classification}
-Table~\ref{tab:classification} reproduces the repository's \texttt{evaluation.json} with four-decimal rounding. There are 964 positive and 1196 negative examples in the hold-out set. The RF model achieves the best accuracy and precision. The EF model has best recall and F1. LR attains the highest ROC-AUC and lowest Brier score. RF is just 0.46 percentage points more accurate than EF. From Table III it can be seen that although RF is better at minimising false positives, it suffers from a greater number of false negatives than EF. However, these minor differences are neither statistically nor practically significant.
+Table~\ref{tab:classification} reproduces the repository's \texttt{evaluation.json} with four-decimal rounding. There are 964 positive and 1196 negative examples in the hold-out set. The RF model achieves the best accuracy and precision. The EF model has best recall and F1. LR attains the highest ROC-AUC and lowest Brier score. RF is just 0.46 percentage points more accurate than EF. From Table~\ref{tab:confusion} it can be seen that although RF is better at minimising false positives, it suffers from a greater number of false negatives than EF. However, these minor differences are neither statistically nor practically significant.
 
 \begin{table}[t]
 \caption{Primary classification results, 2,160 test records}\label{tab:classification}
