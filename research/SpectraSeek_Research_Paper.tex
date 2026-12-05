@@ -65,7 +65,7 @@ We review prior work, define the survey problem, and present the methods, findin
 The survey design draws on three areas of prior work.
 
 \subsection{Wireless observation and survey effort}
-Wireless fingerprinting systems such as RADAR use radio measurements to estimate user location \cite{radar}. In contrast to both aforementioned applications, SpectraSeek is provided with sets of possible survey areas and verified target locations. It returns a survey strategy and not an estimated location. Although each application recognises the importance of radio signal spatial characteristics, different measures are used to assess performance. SpectraSeek does not localise and does not utilise RSSI information when constructing static reference models.
+Wireless fingerprinting, such as RADAR, infers a users location \cite{radar} via radio signals. SpectraSeek utilises information on potential survey areas and permitted access points (APs) to advise which locations should be surveyed. Static reference models are generated using past survey binary data.
 
 Horus constructs a probabilistic radio map based on signal strength values obtained at verified locations  \cite{horus}. Zee exploits crowd-sourced Wi-Fi and inertial sensing information so as to limit the amount of manually gathered data needed to develop internal location fingerprints \cite{zee}. These applications all seek to highlight the relationship between radio signals and location, and emphasise the work involved in data gathering. SpectraSeek considers this labour to be a `fieldwork budget'. Success is measured by the range of verified APs which are identified.
 
@@ -170,7 +170,7 @@ Classification uses a probability threshold of 0.5; positive means detected. We 
 \begin{equation}
  C_r(A)=100\,\frac{|D_r(A)|}{|D_r(S)|}.
 \end{equation}
-Coverage is undefined for $|D_r(S)|=0$. Although this can be found on not necessarily all APs. Average session coverage. Number of targets and new detections, relative to expenditure. Session pairs were bootstrapped (2000 resamples) so that average coverage differences could be analysed against EF. This approach implicitly presumes that each session can be treated separately. It also fails to take into account variability arising from a single simulated geometry.
+Coverage is the proportion of detectable access points (APs) at any sites, that are subsequently detected at the chosen sites. The mean coverage does not include those sessions for which no APs can be detected at any site. An approach that fails to detect APs during a session where APs could have been detected is awarded a zero score. Target per scan is calculated as the mean number of unique APs detected, divided by a given scan budget. We performed 2000 bootstrap resamples in pairs on the out-of-sample data to assess the variability in the mean coverage compared to actual frequency. It is assumed that the sessions are independent. This relates to the one artificial site configuration investigated.
 
 \subsection{Prototype architecture and experimental setup}
 This system is composed of scanning, validation, data, learning, planning and UI sections. Linux Network Manager and Windows Native WLAN request the OS to scan for recognised Access Points. SQLAlchemy and psycopg connect to a PostgreSQL16 database that validates and stores authorised scan results and avoids multiple scanning. No scan is not considered a failed scan. FastAPI hosts local simulated APIs. Streamlit has three operating modes: Synthetic, Measured Survey and Measured Pilot. Database is supported by Docker Compose. There is no requirement to link to target Access Points or to capture packets. Internal OS recognition could involve active interrogation.
@@ -182,7 +182,7 @@ The held-out results show whether better detection estimates translate into more
 The results cover synthetic coverage and measured pilot observations.
 
 \subsection{Primary synthetic classification}
-Table~\ref{tab:classification} reproduces the repository's \texttt{evaluation.json} with four-decimal rounding. There are 964 positive and 1196 negative examples in the hold-out set. The RF model achieves the best accuracy and precision. The EF model has best recall and F1. LR attains the highest ROC-AUC and lowest Brier score. RF is just 0.46 percentage points more accurate than EF. From Table~\ref{tab:confusion} it can be seen that although RF is better at minimising false positives, it suffers from a greater number of false negatives than EF. However, these minor differences are neither statistically nor practically significant.
+Table~\ref{tab:classification} reproduces the repository's \texttt{evaluation.json} with four-decimal rounding. There are 964 positive and 1196 negative examples in the hold-out set. The RF model achieves the best accuracy and precision. The EF model has best recall and F1. LR attains the highest ROC-AUC and lowest Brier score. RF is just 0.46 percentage points more accurate than EF. From Table~\ref{tab:confusion} it can be seen that although RF is better at minimising false positives, it suffers from a greater number of false negatives than EF. There were only small differences in out-of-sample performance between models.
 
 \begin{table}[t]
 \caption{Primary classification results, 2,160 test records}\label{tab:classification}
@@ -310,9 +310,9 @@ Validation of the simulated comparisons involves examination of archived softwar
 Raw data was analysed and formatted into an initial database for use within this research. This may be supplied on request.
 
 \section{Conclusion}
-SpectraSeek analyses previous data to design legalised Wi-Fi survey routes. It calculates the likelihood that each legalised access point will be seen at each surveyed location. Greedy expected coverage is then used to optimise the number of new findings for a given survey expenditure.
+SpectraSeek chooses locations to scan by analysing past data. It then predicts the likelihood that each permitted access point can be identified at each location. The planner then always picks the location offering the greatest anticipated increase in the number of new access points identified. This is done until the scanning resources have been fully utilised.
 
-All three algorithms (logistic regression; random forest and empirical frequencies) identified the same top 3 locations and had a mean coverage of 95.00\% across 10 test sets. This was significantly better than the 81.24\% obtained using random sampling. In the expanding-window replay, using discoveries from earlier scans to adapt the recent-frequency plan raised mean two-site coverage from 84.98\% to 87.76\%. These results establish empirical frequency as a competitive baseline and illustrate how scan feedback can help at a small budget.
+At a three-site budget, logistic regression, random forest and empirical frequency selected the same sites and each achieved 95.00\% mean coverage across ten held-out sessions, 13.76 percentage points above random selection (81.24\%). In the expanding-window replay, using discoveries from earlier scans to adapt the recent-frequency plan raised mean two-site coverage from 84.98\% to 87.76\%. These results establish empirical frequency as a competitive baseline and illustrate how scan feedback can help at a small budget.
 
 The Linux and Windows pilot produced 80 observations for descriptive analysis. Its 11 matched pairs yielded too few varied held-out rounds to score field search performance. Repeated, synchronized surveys with a verified AP inventory and independent holdout sessions are needed to test whether the coverage gains carry over to field surveys.
 
