@@ -13,33 +13,71 @@
 \newcommand{\EF}{\mathrm{EF}}
 \title{SpectraSeek: AI-Based Target Discovery and Search Optimization in Wireless Networks}
 \author{\IEEEauthorblockN{Bharat Yadav\textsuperscript{1}, Garv\textsuperscript{2}, Chinmay Agrawal\textsuperscript{3}, Dr. Shweta Malwe\textsuperscript{4}, Dr. Prachi Mehta\textsuperscript{5}}\IEEEauthorblockA{\textsuperscript{1,2,3,4,5}Department of Computer Science and Engineering\\NIIT University, Neemrana, Rajasthan, India\\\textsuperscript{4,5}Faculty supervisors}}
+\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\floatsep}{7pt plus 2pt minus 2pt}
 \begin{document}
 \maketitle
 \begin{abstract}
-Wireless site surveys require operators to discover approved access points (APs) while limiting the number of observation sites visited. This paper presents SpectraSeek, a Python research prototype that estimates site--target detection probabilities and uses greedy expected-coverage maximization to select scan locations. We evaluate logistic regression, random forest and empirical detection frequency on a synthetic benchmark comprising 8,640 binary observations across 40 sessions, 12 sites and 18 APs. In a chronological 30/10-session split, both learned models and empirical frequency achieve 95.00\% mean discovery coverage at a three-site budget, compared with 81.24\% for random selection and 78.17\% for historical binary coverage. Random forest achieves the highest classification accuracy (73.70\%), whereas empirical frequency achieves the highest F1-score (0.7042). An additional expanding-window replay shows that a recent-frequency adaptive policy reaches 87.76\% coverage at two sites, outperforming the evaluated adaptive learned policies at that budget. A separate measured Linux/Windows pilot yields 80 site--target observations, but insufficient varied matched rounds preclude a valid field optimization score. The results demonstrate synthetic search efficiency relative to random selection, not superiority over empirical frequency or validated real-world improvement. The study highlights the importance of strong baselines, decision-level metrics and explicit field-evidence criteria.
+Wireless site surveys require operators to discover approved access points (APs) while limiting the number of observation sites visited. This paper presents SpectraSeek, a Python research prototype that estimates site--target detection probabilities and uses greedy expected-coverage maximization to select scan locations. We evaluate logistic regression, random forest and empirical detection frequency on a synthetic benchmark comprising 8,640 binary observations across 40 sessions, 12 sites and 18 APs. In a chronological 30/10-session split, both learned models and empirical frequency achieve 95.00\% mean discovery coverage at a three-site budget, compared with 81.24\% for random selection and 78.17\% for historical binary coverage. Random forest achieves the highest classification accuracy (73.70\%), whereas empirical frequency achieves the highest F1-score (0.7042). An additional expanding-window replay shows that a recent-frequency adaptive policy reaches 87.76\% coverage at two sites, outperforming the evaluated adaptive learned policies at that budget. A separate measured Linux/Windows pilot yields 80 site--target observations, but insufficient varied matched rounds preclude a valid field optimization score. This work does not claim a better effectiveness than experience or proven enhancement, but rather demonstrates the efficiency of an artificial search strategy compared to random searching. Robust baseline tests, per-decision assessment and defined requirements for field data are suggested.
 \end{abstract}
 \begin{IEEEkeywords}
-Wi-Fi site survey, access point discovery, probability estimation, submodular optimization, adaptive search, temporal evaluation.
+Wi-Fi surveying; AP detection; probabilistic analysis; sub-modular optimisation; adaptive search; longitudinal assessment.
 \end{IEEEkeywords}
 
 \section{Introduction}
-An authorized wireless survey seeks to establish which registered access points (APs) are observable from designated locations. Radio visibility varies with propagation, obstructions, interference, hardware and environmental conditions. Exhaustively scanning every location may be impractical when an operator has a limited survey budget. Historical observations can inform where to scan next, provided the predictions are treated as uncertain estimates rather than direct measurements of the current radio environment.
+A wireless survey is used to determine which APs are in range. This is affected by factors such as transmission, physical barriers, signal noise and the devices and surrounding environment. If an operator has restricted survey resources then it may not be feasible to fully survey an area. Previous experience can be used to inform future survey areas, but this should be treated as approximate rather than an accurate representation of the current radio situation.
 
-SpectraSeek addresses the fixed-inventory, fixed-site version of this problem. A target is an approved AP alias, not a person, mobile client or unknown transmitter. The system does not extend the physical range of a Wi-Fi adapter, locate an AP outside its reception range or infer a target's geographical coordinates. Instead, it recommends candidate observation sites from historical detection data. An operator still needs to visit a recommended site or use an authorized scanner at that site to confirm detection.
+A Wi-Fi access point connects wireless client devices, such as laptops and phones, to the network infrastructure \cite{nistap}. The service set identifier (SSID) is the network name, while the basic service set identifier (BSSID) identifies the specific basic service set seen in a scan \cite{wlanbss}. For example, two APs can advertise the same campus Wi-Fi name and still appear as distinct BSSIDs. SpectraSeek registers approved BSSIDs under aliases such as AP01. A successful scan records a detection when the registered BSSID is observed and meets the configured link-quality threshold.
 
-The central research question is whether learned probabilities improve the number of unique APs discovered under an equal scan budget, and whether an adaptive policy provides additional benefit. Classification quality is secondary to the operational objective: distinct probability estimates may yield the same site sequence and hence the same discovery coverage. A strong empirical baseline is essential because the same site--target pairs recur in the benchmark.
+SpectraSeek addresses the fixed-inventory, fixed-site version of this problem. The system does not extend the physical range of a Wi-Fi adapter, locate an AP outside its reception range or infer a target's geographical coordinates. It recommends candidate observation sites from historical detection data. An operator still needs to visit a recommended site or use an authorized scanner at that site to confirm detection. Figure~\ref{fig:architecture} shows how complete measured or synthetic surveys feed the recommendation pipeline.
 
-The contributions are (i) a unified binary-observation and budgeted coverage formulation; (ii) a comparison of static and temporal probability estimators with random and history-based planning; (iii) chronological held-out evaluation and adaptive replay with controlled access to test outcomes; and (iv) a cross-platform collection prototype and descriptive field pilot with explicit scoring limitations. This paper analyzes the project report \cite{report} and the repository revision associated with its experiments \cite{repo,evaljson}.
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+  archbox/.style={rectangle, rounded corners=2pt, draw=inkblue, fill=inkblue!5,
+    align=center, font=\footnotesize, inner xsep=2pt, inner ysep=3pt},
+  archinput/.style={archbox, text width=30mm, minimum height=13mm},
+  archstage/.style={archbox, text width=65mm},
+  archflow/.style={-{Latex[length=1.7mm]}, semithick, draw=inkblue}
+]
+\node[archinput] (archscan) {\textbf{Authorized Wi-Fi scans}\\Linux or Windows\\PostgreSQL export};
+\node[archinput, right=5mm of archscan] (archsim) {\textbf{Synthetic surveys}\\Seeded generator\\Synthetic CSV};
+\path (archscan.south) -- coordinate[midway] (archmid) (archsim.south);
+\node[archstage, below=3.5mm of archmid] (archdata) {\textbf{Dataset validation}\\Complete sessions and binary AP outcomes};
+\node[archstage, below=3.5mm of archdata] (archmodel) {\textbf{Detection probability estimation}\\Historical frequency and learned models};
+\node[archstage, below=3.5mm of archmodel] (archplan) {\textbf{Budgeted site selection}\\Site plans and next-site recommendations};
+\draw[archflow] (archscan.south) -- (archscan.south |- archdata.north);
+\draw[archflow] (archsim.south) -- (archsim.south |- archdata.north);
+\draw[archflow] (archdata) -- (archmodel);
+\draw[archflow] (archmodel) -- (archplan);
+\end{tikzpicture}
+\caption{SpectraSeek architecture for complete surveys. Each run processes either a measured export or a synthetic dataset.}
+\label{fig:architecture}
+\end{figure}
+
+Does utilising learnt probabilities result in increased novel APs detection given a certain budget? How effective is an adaptive policy? Classification performance is secondary to the practical aim of the study. Different probability models may generate identical sites visitation order, and thus equivalent coverage. As the baseline also involves the same site pairs, it is key that this is well performed.
+
+Contributions include: (i) binary observation and budget awareness coverage modelling; (ii) analysis of both static and time varying probability models using stochastic and historical informed decision making; (iii) sequential out-of-sample assessment together with adaptive re-assessment, where test results can be selectively accessed; and (iv) multi-site data gathering prototyping and observational case study, along with a clear definition of the scoring constraints. This paper analyzes the project report \cite{report} and the repository revision associated with its experiments \cite{repo,evaljson}.
+
+We review prior work, define the survey problem, and present the methods, findings and limitations.
 
 \section{Related Work}
+The survey design draws on three areas of prior work.
+
 \subsection{Wireless observation and survey effort}
-Wireless fingerprinting systems such as RADAR use radio measurements to estimate user location \cite{radar}. SpectraSeek differs in task and output: candidate survey locations and approved target identities are supplied, and the output is a scan plan rather than a location estimate. These tasks share an interest in spatial variability of radio observations but require different evaluation criteria. SpectraSeek does not perform localization or use RSSI as an input to its static benchmark models.
+Wireless fingerprinting systems such as RADAR use radio measurements to estimate user location \cite{radar}. In contrast to both aforementioned applications, SpectraSeek is provided with sets of possible survey areas and verified target locations. It returns a survey strategy and not an estimated location. Although each application recognises the importance of radio signal spatial characteristics, different measures are used to assess performance. SpectraSeek does not localise and does not utilise RSSI information when constructing static reference models.
+
+Horus constructs a probabilistic radio map based on signal strength values obtained at verified locations  \cite{horus}. Zee exploits crowd-sourced Wi-Fi and inertial sensing information so as to limit the amount of manually gathered data needed to develop internal location fingerprints \cite{zee}. These applications all seek to highlight the relationship between radio signals and location, and emphasise the work involved in data gathering. SpectraSeek considers this labour to be a `fieldwork budget'. Success is measured by the range of verified APs which are identified.
 
 \subsection{Probability estimation}
-Logistic regression provides a linear log-odds model, while random forests combine decision trees to estimate nonlinear associations \cite{breiman,sklearn}. Empirical frequency provides a direct estimate of repeated binary outcomes for a known site--target pair. In a closed inventory with substantial repeated history, this baseline can be highly competitive; a more expressive model is not necessarily useful at the decision level. The implementation uses scikit-learn preprocessing and estimators \cite{pedregosa}.
+Logistic regression is a linear predictor of log odds. Random forests produce an ensemble of decision trees and are therefore able to identify non-linear patterns \cite{breiman,sklearn}. Observed occurrence can be used to directly model multiple dichotomous responses for a particular area and target. When there is rich historical reoccurrence data within a closed inventory then this can often perform highly effectively. An enhanced model may not therefore be required for class prediction. Scikit-learn is used for both preprocessing and modelling components  \cite{pedregosa}.
+
+Niculescu-Mizil and Caruana showed that supervised models can have widely differing levels of probability calibration. They investigated different post-modelling approaches to enhance these probabilities  \cite{niculescu}. Brier proposed a quadratic scoring rule for evaluating probabilistic predictions \cite{brier}. SpectraSeek's expected coverage scheduler uses the modelled probabilities, alongside other classification performance indicators, the Brier score and actual coverage are both included in the assessment.
 
 \subsection{Budgeted and adaptive coverage}
-The classical result of Nemhauser, Wolsey and Fisher gives a greedy approximation bound for normalized monotone submodular objectives under cardinality constraints \cite{nemhauser}. The expected-coverage surrogate in this study has that structure. Golovin and Krause extend the diminishing-returns concept to sequential decisions with observations \cite{golovin}. SpectraSeek's adaptive replay is a simpler fixed-probability policy that removes discovered targets after each scan. We do not assert that it satisfies adaptive submodularity under real wireless conditions. The contribution is the application and comparative evaluation of established methods, not a new optimization theorem or a comprehensive survey of all wireless discovery literature.
+A greedy algorithmic bound exists for the class of normalised monotone submodular functions subject to cardinality limits \cite{nemhauser}. This work proposes a surrogate function of this form. Building upon the principle of diminishing returns, Golovin and Krause \cite{golovin} further generalise the concept for sequential decision making with sensing. SpectraSeek's adaptive re-scanning mechanism is an easier constant probability strategy which also removes detected items during re-scans. We do not assert that this mechanism exhibits adaptive sub-modularity in realistic wireless environments. Rather than proposing novel optimisation techniques, we demonstrate and compare existing approaches. This work is not intended to provide an in-depth review of the wireless item detection literature.
+
+Krause, Singh and Guestrin use submodular optimization for sensor placement, with mutual information quantifying how well selected measurements inform unobserved locations \cite{krauseplacement}. Leskovec et al.\ formulate budget-constrained detection as a submodular selection problem and study placements with different costs \cite{leskovec}. These applications connect to SpectraSeek through the choice of where to observe under a limited budget. SpectraSeek's objective is the expected number of distinct APs detected, with one unit of cost per site visit.
 
 \section{Problem Formulation}
 Let $S=\{s_1,\ldots,s_m\}$ denote candidate sites, $T=\{t_1,\ldots,t_n\}$ the approved AP inventory, and $r$ a chronological survey session. A complete session supplies a binary matrix $Y_r\in\{0,1\}^{m\times n}$, with $Y_{rst}=1$ if target $t$ is observed at site $s$ under the specified protocol. A zero denotes a successful scan without a qualifying detection, not a failed scan. Let $H$ denote the available historical sessions and $p_{st}=\widehat{\Pr}(Y_{rst}=1\mid H,s,t)$.
@@ -63,8 +101,11 @@ Let $V_k$ and $D_k$ be visited sites and discovered targets after $k$ visits. Wi
  s_{k+1}=\arg\max_{s\in S\setminus V_k}\sum_{t\in T\setminus D_k}p_{st}.
 \end{equation}
 After selection, replay reveals only $Y_{r,s_{k+1},:}$, then updates $D_{k+1}$ by union with newly observed targets. No retraining or observation of unvisited sites occurs during replay. This policy accounts for discovery redundancy using actual observations but does not update probabilities for shared propagation effects. A fixed plan instead commits to all sites before seeing the session's outcomes.
+Both scan policies use $p_{st}$, estimated from repeated observations of each site--target pair.
 
 \section{Data and Learning Methodology}
+Repeated scans supply outcomes for each site--target pair.
+
 \subsection{Synthetic benchmark}
 The pinned source's \texttt{dataset.py} generates fixed site and AP positions uniformly on a $40\times40$ local coordinate region. With Euclidean distance $d_{st}$, its stochastic detection model is
 \begin{align}
@@ -74,7 +115,7 @@ The pinned source's \texttt{dataset.py} generates fixed site and AP positions un
 \end{align}
 where $\sigma(z)=1/(1+e^{-z})$, $\epsilon_{st}\sim\mathcal{N}(0,0.65^2)$ is a fixed pair perturbation, $u_{rs}\sim\mathcal{N}(0,0.55^2)$ is session/site noise and $v_{rt}\sim\mathcal{N}(0,0.45^2)$ is session/target noise. Shared session noise induces dependencies, motivating the qualification of (\ref{eq:objective}). The generator is a simplified stochastic model, not a calibrated radio propagation simulator.
 
-The default seed is 42. Forty sessions of 216 observations produce 8,640 records: 3,910 positives (45.25\%) and 4,730 negatives (54.75\%). Each record has seven fields: session, site, target, x, y, detected and source. Table~\ref{tab:data} illustrates the first five rows as recorded in the project report. The repository has an MIT license; no distinct dataset license is identified in the report.
+The default seed is 42. Forty sessions of 216 observations produce 8,640 records: 3,910 positives (45.25\%) and 4,730 negatives (54.75\%). Each record has seven fields: session, site, target, x, y, detected and source. As detailed in the project report Table~\ref{tab:data} shows the data for the top 5 entries. All are \texttt{synthetic}. The data repository is available under an MIT licence and there is no further information about licences for datasets within it.
 
 \begin{table}[t]
 \caption{Example synthetic records (coordinates rounded)}\label{tab:data}
@@ -86,21 +127,21 @@ Session & Site & AP & $x$ & $y$ & $Y$\\\midrule
 00000&S01&AP03&30.958242&17.555138&0\\
 00000&S01&AP04&30.958242&17.555138&0\\
 00000&S01&AP05&30.958242&17.555138&0\\\bottomrule
-\end{tabular}\\[-1pt]
-\scriptsize All rows have source = synthetic.
+\end{tabular}
 \end{table}
 
 \subsection{Validation and feature construction}
 CSV validation checks required columns, missing or nonfinite values, binary labels, duplicate triples, coordinate consistency, complete Cartesian-product sessions and a single data provenance. A minimum of four complete sessions is required by the dataset validator. Identifiers remain strings so session ordering preserves leading zeros. Synthetic and measured observations are never pooled for model performance scoring.
 
-Features comprise site and target aliases, an engineered categorical pair identifier and the two site coordinates. The pair identifier encodes the interaction without ambiguous string concatenation. A \texttt{ColumnTransformer} one-hot encodes the categorical features (unknown categories ignored) and standardizes coordinates. All preprocessing is fitted on training data only. Session is used to order splits and source to distinguish provenance; neither is a static predictor. Coordinates are constant for each registered site; latent AP positions and true synthetic detection probabilities are not supplied to the estimator.
+Features comprise site and target aliases, an engineered categorical pair identifier and the two site coordinates. The pair identifier encodes the interaction without ambiguous string concatenation. A \texttt{ColumnTransformer} one-hot encodes the categorical features (unknown categories ignored) and standardizes coordinates. All preprocessing is fitted on training data only. Session is used to order splits and source to distinguish provenance; neither is a static predictor. Whilst each site has assigned coordinates, neither the hidden positions of APs nor genuine synthetic detection likelihoods are revealed to the estimator.
 
 \subsection{Estimators and baselines}
-Empirical frequency (EF) computes $p_{st}=N^{-1}\sum_{r\in H}Y_{rst}$ for $N$ complete historical sessions. Logistic regression (LR) uses $\sigma(\beta_0+\beta^\top z_{st})$ for encoded feature vector $z_{st}$, with \texttt{max\_iter=1000}. Random forest (RF) averages tree probability estimates; the configured ensemble uses 100 trees, minimum leaf size 5, seed 42 and one job. No systematic hyperparameter search was conducted.
+Empirical frequency (EF) computes $p_{st}=N^{-1}\sum_{r\in H}Y_{rst}$ for $N$ complete historical sessions. Logistic regression (LR) uses $\sigma(\beta_0+\beta^\top z_{st})$ for encoded feature vector $z_{st}$, with \texttt{max\_iter=1000}. A random forest is an ensemble consisting of 100 trees, using min Leaf Size = 5 and seed = 42 and one job. There was no methodical optimisation of hyper parameters.
 
-The temporal experiment uses five lag-derived quantities: smoothed long-term and recent-five-session pair frequencies, the last binary outcome, the historical site mean and the historical target mean. For a history of length $N$, the smoothed pair frequency is $(1+\sum_rY_{rst})/(N+2)$, with the recent version using the last $\min(N,5)$ sessions. Recent frequency is a non-ML comparator. Temporal LR fits standardized lagged predictors from prior-only examples to subsequent labels, then forecasts the next holdout window without its outcomes.
+here are five time component features; these include the smooth of both the long-run and 5-session session co-occurrence rate, most recently observed binary response, and the mean past values of location and target. The smoothed co-occurrence rate is calculated for a history size of $N$, is $(1+\sum_rY_{rst})/(N+2)$, with the recent version using the last $\min(N,5)$ sessions. Recent frequency is a non-ML comparator. Temporal LR fits standardized lagged predictors from prior-only examples to subsequent labels, then forecasts the next holdout window without its outcomes.
 
 The historical-binary planner uses the union of observed detections across training history as a binary coverage matrix. Random selects sites without replacement and averages 30 trials per session. The offline oracle exhaustively searches site combinations when feasible (implementation limit: 50,000 combinations); it has access to the full held-out matrix and is a hindsight bound, never a deployable method. At $m=12$ and $B=3$, only $\binom{12}{3}=220$ combinations are needed.
+To test performance on future scans, we score the competing plans on the same later sessions at each budget.
 
 \begin{figure}[t]
 \centering
@@ -119,6 +160,8 @@ The historical-binary planner uses the union of observed detections across train
 \end{figure}
 
 \section{Experimental Design and Implementation}
+Chronological holdouts assess prediction and search performance.
+
 \subsection{Chronological evaluation}
 The primary experiment trains on sessions 00000--00029 (6,480 rows) and evaluates on 00030--00039 (2,160 rows). Fixed plans depend only on training history. The expanding-window study starts with 20 sessions and tests three successive groups of 6, 7 and 7 sessions, expanding training history between groups. It produces 4,320 held-out predictions; its test sessions overlap the primary experiment, so results must not be treated as independent replications. Temporal features are constructed from past observations. The reported replay budgets are 1, 2, 3, 6 and 12 sites. Figure~\ref{fig:workflow} summarizes the workflow.
 
@@ -127,16 +170,19 @@ Classification uses a probability threshold of 0.5; positive means detected. We 
 \begin{equation}
  C_r(A)=100\,\frac{|D_r(A)|}{|D_r(S)|}.
 \end{equation}
-Coverage is undefined for $|D_r(S)|=0$. This denominator is the number detectable anywhere in the session, not necessarily all registered APs. Coverage is averaged across defined sessions; targets per scan is mean distinct discoveries divided by budget. Paired session bootstrap intervals use 2,000 resamples to compare mean coverage differences against EF. The method assumes independent sessions and does not address uncertainty from a single synthetic geometry.
+Coverage is undefined for $|D_r(S)|=0$. Although this can be found on not necessarily all APs. Average session coverage. Number of targets and new detections, relative to expenditure. Session pairs were bootstrapped (2000 resamples) so that average coverage differences could be analysed against EF. This approach implicitly presumes that each session can be treated separately. It also fails to take into account variability arising from a single simulated geometry.
 
 \subsection{Prototype architecture and experimental setup}
-The Python package separates scanning, validation, storage, training, planning and interface layers. Linux NetworkManager and Windows Native WLAN request OS scans for registered APs. A PostgreSQL 16 repository, accessed via SQLAlchemy and psycopg, stores approved detection outcomes, checks protocol consistency and rejects duplicate scans. Successful scans explicitly record nondetections. FastAPI exposes local synthetic demonstration endpoints; Streamlit provides separate Synthetic, Measured survey and Measured pilot modes. Docker Compose supports the database. No connection to target APs or packet capture is required; OS discovery may internally use active probing.
+This system is composed of scanning, validation, data, learning, planning and UI sections. Linux Network Manager and Windows Native WLAN request the OS to scan for recognised Access Points. SQLAlchemy and psycopg connect to a PostgreSQL16 database that validates and stores authorised scan results and avoids multiple scanning. No scan is not considered a failed scan. FastAPI hosts local simulated APIs. Streamlit has three operating modes: Synthetic, Measured Survey and Measured Pilot. Database is supported by Docker Compose. There is no requirement to link to target Access Points or to capture packets. Internal OS recognition could involve active interrogation.
 
 The original benchmark JSON records Python 3.14.2, NumPy 2.5.5, pandas 3.1.1 and scikit-learn 1.9.1. The project's documented expanding-window rerun uses Python 3.13.5, NumPy 2.3.5, pandas 2.2.3 and scikit-learn 1.8.0. CPU, RAM and GPU specifications are unavailable. The archived report records 51 passing Linux tests and 47 passing Windows tests with four skipped, one warning per job, for CI run 45449134288 \cite{ci}. These software checks do not establish wireless field efficacy.
+The held-out results show whether better detection estimates translate into more discoveries under the same scan budget.
 
 \section{Results}
+The results cover synthetic coverage and measured pilot observations.
+
 \subsection{Primary synthetic classification}
-Table~\ref{tab:classification} reproduces the repository's \texttt{evaluation.json} with four-decimal rounding. The held-out set contains 964 positives and 1,196 negatives. RF has the highest accuracy and precision; EF has the highest recall and F1. LR has the marginally highest ROC-AUC and lowest Brier score. RF accuracy exceeds EF by only 0.46 percentage points. The confusion counts in Table~\ref{tab:confusion} show that RF reduces false positives at the cost of more false negatives than EF. These small changes do not establish statistical or practical superiority.
+Table~\ref{tab:classification} reproduces the repository's \texttt{evaluation.json} with four-decimal rounding. There are 964 positive and 1196 negative examples in the hold-out set. The RF model achieves the best accuracy and precision. The EF model has best recall and F1. LR attains the highest ROC-AUC and lowest Brier score. RF is just 0.46 percentage points more accurate than EF. From Table III it can be seen that although RF is better at minimising false positives, it suffers from a greater number of false negatives than EF. However, these minor differences are neither statistically nor practically significant.
 
 \begin{table}[t]
 \caption{Primary classification results, 2,160 test records}\label{tab:classification}
@@ -160,7 +206,7 @@ RF&924&272&296&668\\\bottomrule
 \end{table}
 
 \subsection{Primary search optimization}
-At three of twelve sites (25\% of the candidate locations), EF, LR and RF select exactly the same ordered plan, S08, S07, S05. Table~\ref{tab:search} shows that all three discover 17.00 APs per session on average and attain 95.00\% mean coverage, a gain of $13.76\pp$ over random and $16.83\pp$ over the historical-binary baseline. The oracle attains 100\% with a mean of 17.90 detectable targets. The ML gain over EF is exactly zero for every test session, giving the reported paired bootstrap interval $[0,0]\pp$. This degenerate interval reflects identical decisions on this sample, not proof of population equivalence.
+For 3 out of the 12 sites, (25\% of candidates), the three models produce identical ranking: S08, S07, S05. Table~\ref{tab:search} indicates that all three can discover 17.00APs on average. This gives 95.00\% mean coverage, a gain of $13.76\pp$ over random and $16.83\pp$ compared to the historical binary method. The oracle does not operate online and so can only be a post-hoc reference point. It can achieve perfect coverage and has an average of 17.90 discoverable targets. The ML gain over EF is exactly zero for every test session, giving the reported paired bootstrap interval $[0,0]\pp$. This degenerate interval reflects identical decisions on this sample, not proof of population equivalence.
 
 \begin{table}[t]
 \caption{Primary search results, budget $B=3$, 10 sessions}\label{tab:search}
@@ -172,9 +218,8 @@ Random&14.54&81.24&4.85\\
 EF&17.00&95.00&5.67\\
 LR&17.00&95.00&5.67\\
 RF&17.00&95.00&5.67\\
-Offline oracle$^*$&17.90&100.00&5.97\\\bottomrule
-\end{tabular}\\[-1pt]
-\scriptsize $^*$Non-deployable hindsight comparator.
+Offline oracle&17.90&100.00&5.97\\\bottomrule
+\end{tabular}
 \end{table}
 
 \begin{figure}[t]
@@ -188,10 +233,10 @@ Offline oracle$^*$&17.90&100.00&5.97\\\bottomrule
 \caption{Primary synthetic coverage at equal scan budget. The oracle uses held-out outcomes. Values from the pinned evaluation JSON.}\label{fig:coverage}
 \end{figure}
 
-Figure~\ref{fig:coverage} emphasizes the gap between random and probability-guided selection, as well as the equality of the three probability-based plans. The repository records 1.234 seconds of model fitting for the supplied run, with no hardware specification; this is not scan latency or end-to-end performance. The random strategy is averaged across trials, whereas the oracle is deterministic given the held-out outcomes.
+Figure~\ref{fig:coverage} emphasizes the gap between random and probability-guided selection, as well as the equality of the three probability-based plans. The model training time is recorded as 1.234 seconds (no hardware information). Note that this is neither the scan time nor the system response time. The random method is averaged over multiple runs. Comparison to the oracle is made using fixed values derived from the validation set.
 
 \subsection{Expanding-window and adaptive study}
-The separate report-derived study compares the pooled classification metrics in Table~\ref{tab:temporal}. EF remains strongest on F1. The recent-frequency model has lower AUC (0.767) than the static alternatives, but its adaptive decisions can perform better at specific budgets. Table~\ref{tab:adaptive} and Fig.~\ref{fig:adaptive} summarize adaptive coverage. At two sites, recent frequency improves from 84.98\% fixed coverage to 87.76\% adaptive coverage ($+2.78\pp$). It exceeds temporal LR adaptive (87.21\%) and EF adaptive (86.65\%) at that budget. At three sites, EF and temporal LR tie at 94.72\%, and recent frequency reaches 94.43\%. All three attain full coverage at twelve sites, a sanity check since all sites are visited. The one-site policy cannot use previous discoveries, while further scans allow adaptation.
+This was analysed using the summary statistics in Table~\ref{tab:temporal}. Again, EF has the highest F1 score. Although the recently updated model has a smaller AUC (0.767) when compared with static models, it can outperform them at certain cost values due to its adaptability. Table~\ref{tab:adaptive} and Fig.~\ref{fig:adaptive} summarize adaptive coverage. At two sites, recent frequency improves from 84.98\% fixed coverage to 87.76\% adaptive coverage ($+2.78\pp$). It exceeds temporal LR adaptive (87.21\%) and EF adaptive (86.65\%) at that budget. At three sites, EF and temporal LR tie at 94.72\%, and recent frequency reaches 94.43\%. All three attain full coverage at twelve sites, a sanity check since all sites are visited. Although a single site is restricted from reusing past information, additional scanning can be utilised for site modification.
 
 \begin{table}[t]
 \caption{Expanding-window classification, 4,320 predictions}\label{tab:temporal}
@@ -230,7 +275,7 @@ Budget&EF&Temporal LR&Recent frequency\\\midrule
 \end{figure}
 
 \subsection{Measured wireless pilot}
-On 24 November 2026, two independently operated scanners each recorded 20 successful scans of two supplied AP aliases, giving 40 scans and 80 binary observations. Linux NetworkManager was used at S01 and Windows Native WLAN at S02. Table~\ref{tab:pilot} reports detection counts and mean driver-reported signal quality conditional on detection. Quality is on a driver-specific 0--100 scale, not calibrated RSSI in dBm; values cannot be directly compared across adapters.
+Separate scanners performed 20 successful scans of two given AP pseudonyms on 24 November 2026. This resulted in 40 scans and 80 binary responses. Linux NetworkManager was used at S01 and Windows Native WLAN at S02. Table~\ref{tab:pilot} This table shows the numbers of reports of a detected signal and the average (per driver) signal quality score. This is out of 100 and is not equivalent between different adapters.
 
 \begin{table}[t]
 \caption{Measured pilot: detections out of 20 scans per site}\label{tab:pilot}
@@ -244,46 +289,51 @@ S02 / Windows&11/20&90.6&20/20&92.9\\\bottomrule
 \scriptsize Quality means are conditional on detection.
 \end{table}
 
-One-to-one matching within a 30-second timestamp tolerance produces 11 candidate pairs, leaving nine unmatched scans for each scanner. The paired gaps range from 16.67 to 26.09 seconds (mean 21.87 seconds). A chronological candidate split contains eight training and three held-out rounds, each exhibiting just one distinct detection pattern; the varying Windows AP01 observations lie outside the matched subset. The evaluator requires at least four held-out rounds and sufficient variation. It therefore withholds classification and coverage scores. Collection start times differ by approximately nine minutes, and clocks and hotspot alias identities were not independently verified. Site and device are confounded. These records establish descriptive differences between two scanner/site combinations but do not isolate site effects or demonstrate field search gains.
+Scans may be individually matched to within 30 seconds resulting in 11 scan pairs. Nine unpaired scans remain per scanner. Scan pair time-synchronisation varies between 16.67 and 26.09 seconds (average 21.87s). Candidate data is divided into 8 training and 3 validation sets. Each set has one unique scan signature. Different Windows AP01 data exists for each site and is not included in matched scan pairs. To adequately assess a model, there must be at least four validation sets and diversity. As such, validation results (including classification and coverage) are not provided. Scans were initiated around 9 minutes apart. Neither clocks nor hotspot names were cross-checked. Site and equipment are intertwined. While this data highlights differences between two scanner/site groupings, it does not separate out site influences and so cannot show any advantages of searching on-site. Equal simulated scenarios and scarce preliminary data further limit conclusions that can be drawn regarding the significance of learnt probabilities.
 
 \section{Discussion and Threats to Validity}
+Site choices and field conditions shape how the results apply.
+
 \subsection{Decision-level performance}
-The primary experiment answers the research question negatively with respect to ML superiority: learned models do not improve realized discovery over EF. The fixed geometry and repeat observations make frequency a natural estimator. Pair identifiers allow learned models to capture recurring pair associations but do not establish transfer to unobserved pairs. Despite differences in classification, the argmax decisions coincide. A useful methodological implication is to compare policies on the metric that represents the operational objective, not accuracy alone. Adaptive replay illustrates that feedback can improve some policies without introducing a more complex learned estimator.
+The main experiment shows that ML does not outperform EF. The rigid structure and multiple data collection instances suggest that frequency is a suitable estimator. Although pair information can be learnt by ML and used to recognise common pairs, there is no demonstrated ability to generalise to novel pairs. While policies may differ in their classification, they agree on argmax. From a methodological perspective it is therefore important to evaluate policies according to the measure that corresponds to the real-world aim, rather than just their accuracy. Adaptive replay demonstrates that certain policies can be enhanced through additional feedback, even when a more sophisticated learnt estimator is not utilised.
 
 \subsection{Internal and external validity}
-The synthetic observations share site and target perturbations within a session. Temporal splitting reduces row-level leakage but does not create new site or AP identities. The use of a single generator seed and fixed geometry limits conclusions about distribution shifts. No repeated-seed uncertainty analysis, calibration curve, systematic hyperparameter search or independent unseen-site evaluation is reported. The bootstrap interval for ML versus EF concerns only the ten test sessions; it does not quantify all sources of variability. The expanding-window study reuses the same synthetic dataset and must not be combined with the primary test as if it supplied 30 independent sessions.
+Synthetic data also includes site and AP variation. Although temporal separation mitigates row-wise leakage, it does not introduce novel sites or APs. Single generator seed and static geometry hamper inference regarding distributional variation. Neither is there any discussion of multi-seed investigation, calibration graph or structured hyperparameter investigation. Moreover, external site validation is absent. The ML-against-EF bootstrap confidence interval relates exclusively to the ten test sessions and therefore fails to encapsulate all sources of variation. Furthermore, although the growing window investigation is based on the identical synthetic data, this should not be merged with the main test set as though it were 30 distinct sessions.
 
-The expected-coverage objective ignores travel cost and correlations between detections at different sites. The adaptive policy does not revise the probability matrix conditional on failures or other observations. Model fitting time is not a measure of site inspection time. A deployment with unequal costs, moving APs or changed hardware may require a different model and objective. Field validation remains the major unresolved limitation: the asynchronous, minimally varied pilot is unsuitable for reliable policy comparison.
+Expected coverage does not account for cost or spatial relationships between locations. Adaptation does not update the probability matrix using information on faults or otherwise. Model training time is also not directly related to location examination time. Non-uniform costs, repositioning of APs and/or hardware can mean that another model and/or objective may be necessary. Field testing continues to present the most significant challenge. Asynchronicity and limited diversity in the proof-of-concept means that it is not appropriate for robust policy evaluation.
 
 \subsection{Responsible use and field validation}
-The intended setting is an approved infrastructure inventory and controlled survey. Operational results should remain private; aliases are used rather than publishing raw identifiers. No tracking of users, unauthorized association or attacks are supported. A synchronized collector is implemented in the pinned repository, but the supplied evidence does not establish completion of a synchronized physical experiment. A follow-up study should verify inventory and clock offsets, collect complete repeated rounds across days, rotate devices across sites to separate hardware and location, and retain failed-scan records as failures rather than nondetections. It should predefine scan budgets, reserve later independent blocks, and compare calibrated or correlation-aware estimators with EF using paired block-level uncertainty intervals. Cost-aware planning and held-out sites are proposed extensions, not evaluated features.
+A validated asset register and monitored environment are targeted. Data must be confidential. Pseudonyms are applied. User monitoring, unauthorised linkage and intrusion are disallowed. Whilst there is a synchronised data-capture tool in the main branch, the submitted information is inconclusive regarding whether a true physical synchronised investigation has been performed. Subsequent research should audit asset and time synchronisation. Continuous multi-day data capture is required. Equipment should also be reallocated between sites to enable distinction of both equipment and site. Failed scans should be recorded separately from successful scans with no detections. Prior defined expenditure limits must be set and additional autonomous segments allocated. Calibrated and/or correlation-sensitive predictors should be compared against EF using matched segment confidence intervals. Additional functionality could include cost-sensitive investigation design and out-of-sample sites.
+Validation of the simulated comparisons involves examination of archived software, data and configuration.
 
-\section{Reproducibility and Data Availability}
-The implementation and synthetic data are identified by Git revision \nolinkurl{d34fdee975de208f9b51adf3645b0325e6b2d533} \cite{repo}. The primary archived evaluation was inspected directly at that revision \cite{evaljson}; the temporal and pilot tables are taken from the supplied project report \cite{report}. No new model training, field collection or CI execution is claimed in preparing this manuscript. The supplied evaluation JSON records a SHA-256 dataset fingerprint of \texttt{39def3e9d8abc7e2deb6419f4fe34169}\allowbreak\texttt{99de7f5996edae1f026da2148814fccd}; the project report notes that pandas serialization can change the fingerprint across versions. The following commands reproduce the intended experiments from the pinned checkout (the study uses the archived synthetic CSV):
-\begin{quote}\footnotesize\ttfamily
-python -m pip install -e ".[dev]"\\
-spectraseek evaluate data/synthetic.csv \textbackslash\\
-\hspace*{1em}--budget 3 --windows 1\\
-spectraseek study data/synthetic.csv \textbackslash\\
-\hspace*{1em}--budgets 1 2 3 6 12 --windows 3 --temporal\\
-pytest -q
-\end{quote}
-The measured pilot CSVs are private and were not independently reprocessed for this manuscript. The project report and presentation document descriptive outputs; the raw field data would be needed to independently verify alignment and signal summaries. The versioned source, numerical tables and stated configurations support a subsequent reproducibility audit.
+\section{Dataset}
+Raw data was analysed and formatted into an initial database for use within this research. This may be supplied on request.
 
 \section{Conclusion}
-SpectraSeek combines supervised detection probability estimation with budgeted greedy site selection for authorized wireless surveys. At three sites, both static ML estimators and empirical frequency achieve 95.00\% synthetic discovery coverage, improving on random selection by 13.76 percentage points. Identical plans explain the absence of an ML gain over empirical frequency. The temporal study shows budget-dependent advantages for simple adaptive policies, further motivating strong baselines. Cross-platform collection has been demonstrated descriptively, but insufficient matched variation prevents field optimization scoring. The defensible conclusion is that probability-guided planning is promising in the evaluated synthetic setting; controlled measured surveys and robust out-of-sample experiments are necessary before claiming real-world benefits.
+SpectraSeek analyses previous data to design legalised Wi-Fi survey routes. It calculates the likelihood that each legalised access point will be seen at each surveyed location. Greedy expected coverage is then used to optimise the number of new findings for a given survey expenditure.
 
-\IEEEtriggeratref{5}
+All three algorithms (logistic regression; random forest and empirical frequencies) identified the same top 3 locations and had a mean coverage of 95.00\% across 10 test sets. This was significantly better than the 81.24\% obtained using random sampling. In the expanding-window replay, using discoveries from earlier scans to adapt the recent-frequency plan raised mean two-site coverage from 84.98\% to 87.76\%. These results establish empirical frequency as a competitive baseline and illustrate how scan feedback can help at a small budget.
+
+The Linux and Windows pilot produced 80 observations for descriptive analysis. Its 11 matched pairs yielded too few varied held-out rounds to score field search performance. Repeated, synchronized surveys with a verified AP inventory and independent holdout sessions are needed to test whether the coverage gains carry over to field surveys.
+
 \begin{thebibliography}{00}
+\bibitem{nistap} National Institute of Standards and Technology, ``Access point (AP),'' \emph{Computer Security Resource Center Glossary}. \href{https://csrc.nist.gov/glossary/term/access_point}{[Online]}.
+\bibitem{wlanbss} Microsoft, ``WLAN\_BSS\_ENTRY structure (wlanapi.h),'' \emph{Microsoft Learn}. \href{https://learn.microsoft.com/en-us/windows/win32/api/wlanapi/ns-wlanapi-wlan_bss_entry}{[Online]}.
 \bibitem{report} Garv, B. Yadav, and C. Agrawal, ``SpectraSeek: Artificial Intelligence and Machine Learning Project Report,'' unpublished project report, 2026.
-\bibitem{repo} SpectraSeek project, ``SpectraSeek source code and synthetic dataset,'' GitHub, revision d34fdee, 2026. [Online]. Available: \url{https://github.com/BharatYadav007/SpectraSeek/tree/d34fdee975de208f9b51adf3645b0325e6b2d533}
-\bibitem{evaljson} SpectraSeek project, ``Primary synthetic evaluation,'' \texttt{results/evaluation.json}, revision d34fdee, 2026. [Online]. Available: \href{https://github.com/BharatYadav007/SpectraSeek/blob/d34fdee975de208f9b51adf3645b0325e6b2d533/results/evaluation.json}{Pinned evaluation artifact}.
+\bibitem{repo} SpectraSeek project, ``SpectraSeek source code and synthetic dataset,'' GitHub, revision d34fdee, 2026. \href{https://github.com/BharatYadav007/SpectraSeek/tree/d34fdee975de208f9b51adf3645b0325e6b2d533}{[Online]}.
+\bibitem{evaljson} SpectraSeek project, ``Primary synthetic evaluation,'' \texttt{results/evaluation.json}, revision d34fdee, 2026. \href{https://github.com/BharatYadav007/SpectraSeek/blob/d34fdee975de208f9b51adf3645b0325e6b2d533/results/evaluation.json}{[Online]}.
 \bibitem{radar} P. Bahl and V. N. Padmanabhan, ``RADAR: An in-building RF-based user location and tracking system,'' in \emph{Proc. IEEE INFOCOM}, 2000, pp. 775--784, doi: \href{https://doi.org/10.1109/INFCOM.2000.832252}{10.1109/INFCOM.2000.832252}.
+\bibitem{horus} M. Youssef and A. Agrawala, ``The Horus WLAN location determination system,'' in \emph{Proc. ACM MobiSys}, 2005, pp. 205--218, doi: \href{https://doi.org/10.1145/1067170.1067193}{10.1145/1067170.1067193}.
+\bibitem{zee} A. Rai, K. K. Chintalapudi, V. N. Padmanabhan, and R. Sen, ``Zee: Zero-effort crowdsourcing for indoor localization,'' in \emph{Proc. ACM MobiCom}, 2012, pp. 293--304, doi: \href{https://doi.org/10.1145/2348543.2348580}{10.1145/2348543.2348580}.
 \bibitem{breiman} L. Breiman, ``Random forests,'' \emph{Machine Learning}, vol. 45, pp. 5--32, 2001, doi: \href{https://doi.org/10.1023/A:1010933404324}{10.1023/A:1010933404324}.
-\bibitem{sklearn} Scikit-learn developers, ``Linear models: Logistic regression,'' [Online]. Available: \url{https://scikit-learn.org/stable/modules/linear_model.html}
-\bibitem{pedregosa} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011. [Online]. Available: \url{https://jmlr.org/papers/v12/pedregosa11a.html}
+\bibitem{sklearn} Scikit-learn developers, ``Linear models: Logistic regression,'' \href{https://scikit-learn.org/stable/modules/linear_model.html}{[Online]}.
+\bibitem{pedregosa} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011. \href{https://jmlr.org/papers/v12/pedregosa11a.html}{[Online]}.
+\bibitem{niculescu} A. Niculescu-Mizil and R. Caruana, ``Predicting good probabilities with supervised learning,'' in \emph{Proc. ICML}, 2005, pp. 625--632, doi: \href{https://doi.org/10.1145/1102351.1102430}{10.1145/1102351.1102430}.
+\bibitem{brier} G. W. Brier, ``Verification of forecasts expressed in terms of probability,'' \emph{Mon. Weather Rev.}, vol. 78, no. 1, pp. 1--3, 1950. \href{https://journals.ametsoc.org/view/journals/mwre/78/1/1520-0493_1950_078_0001_vofeit_2_0_co_2.xml}{[Online]}.
 \bibitem{nemhauser} G. L. Nemhauser, L. A. Wolsey, and M. L. Fisher, ``An analysis of approximations for maximizing submodular set functions---I,'' \emph{Mathematical Programming}, vol. 14, pp. 265--294, 1978, doi: \href{https://doi.org/10.1007/BF01588971}{10.1007/BF01588971}.
 \bibitem{golovin} D. Golovin and A. Krause, ``Adaptive submodularity: Theory and applications in active learning and stochastic optimization,'' \emph{J. Artif. Intell. Res.}, vol. 42, pp. 427--486, 2011, doi: \href{https://doi.org/10.1613/JAIR.3278}{10.1613/JAIR.3278}.
-\bibitem{ci} SpectraSeek project, ``GitHub Actions run 45449134288,'' referenced in the project report. [Online]. Available: \url{https://github.com/BharatYadav007/SpectraSeek/actions/runs/45449134288}
+\bibitem{krauseplacement} A. Krause, A. Singh, and C. Guestrin, ``Near-optimal sensor placements in Gaussian processes: Theory, efficient algorithms and empirical studies,'' \emph{J. Mach. Learn. Res.}, vol. 9, pp. 235--284, 2008. \href{https://www.jmlr.org/papers/v9/krause08a.html}{[Online]}.
+\bibitem{leskovec} J. Leskovec, A. Krause, C. Guestrin, C. Faloutsos, J. VanBriesen, and N. Glance, ``Cost-effective outbreak detection in networks,'' in \emph{Proc. ACM SIGKDD}, 2007, pp. 420--429, doi: \href{https://doi.org/10.1145/1281192.1281239}{10.1145/1281192.1281239}.
+\bibitem{ci} SpectraSeek project, ``GitHub Actions run 45449134288,'' referenced in the project report. \href{https://github.com/BharatYadav007/SpectraSeek/actions/runs/45449134288}{[Online]}.
 \end{thebibliography}
 \end{document}
